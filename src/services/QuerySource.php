@@ -84,7 +84,7 @@ class QuerySource extends Component
         }
 
         foreach ($config['columns'] ?? [] as $column) {
-            $type = $column['type'] ?? self::TYPE_ATTRIBUTE;
+            $type = self::columnType($column['type'] ?? null);
             $value = (string)($column['value'] ?? '');
 
             if ($type === self::TYPE_TEMPLATE) {
@@ -99,6 +99,15 @@ class QuerySource extends Component
         }
 
         return array_values(array_unique($errors));
+    }
+
+    /**
+     * The column type a config means. Anything that isn't a field or a template is read as an
+     * attribute (`columnValue()`'s default), so it has to be checked as one too.
+     */
+    public static function columnType(mixed $type): string
+    {
+        return in_array($type, [self::TYPE_FIELD, self::TYPE_TEMPLATE], true) ? $type : self::TYPE_ATTRIBUTE;
     }
 
     private function attributeIsDenied(string $attribute): bool
@@ -245,7 +254,7 @@ class QuerySource extends Component
     private function columnValue(ElementInterface $element, array $column, bool $trusted = true): string
     {
         $value = $column['value'] ?? '';
-        $type = $column['type'] ?? self::TYPE_ATTRIBUTE;
+        $type = self::columnType($column['type'] ?? null);
 
         if (!$trusted && $type === self::TYPE_ATTRIBUTE && $this->attributeIsDenied((string)$value)) {
             return '';

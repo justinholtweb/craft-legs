@@ -11,6 +11,7 @@ use justinholtweb\legs\models\Edition;
 use justinholtweb\legs\models\RenderOptions;
 use justinholtweb\legs\models\TableData;
 use justinholtweb\legs\Plugin;
+use justinholtweb\legs\services\QuerySource;
 use justinholtweb\legs\web\assets\editor\EditorAsset;
 use Throwable;
 use yii\web\ForbiddenHttpException;
@@ -375,7 +376,7 @@ class TablesController extends Controller
 
             $columns[] = [
                 'label' => trim((string)($column['label'] ?? '')) ?: $column['value'],
-                'type' => $column['type'] ?? 'attribute',
+                'type' => QuerySource::columnType($column['type'] ?? null),
                 'value' => trim((string)$column['value']),
             ];
         }

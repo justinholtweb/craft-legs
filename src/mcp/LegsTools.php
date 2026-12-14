@@ -13,6 +13,7 @@ use justinholtweb\legs\models\Edition;
 use justinholtweb\legs\models\RenderOptions;
 use justinholtweb\legs\models\TableData;
 use justinholtweb\legs\Plugin;
+use justinholtweb\legs\services\QuerySource;
 use Mcp\Capability\Attribute\McpTool;
 use Mcp\Capability\Attribute\Schema;
 use Mcp\Exception\ToolCallException;
@@ -611,7 +612,7 @@ class LegsTools
 
             $columns[] = [
                 'label' => trim((string)($column['label'] ?? '')) ?: trim((string)$column['value']),
-                'type' => (string)($column['type'] ?? 'attribute'),
+                'type' => QuerySource::columnType($column['type'] ?? null),
                 'value' => trim((string)$column['value']),
             ];
         }

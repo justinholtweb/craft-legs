@@ -954,6 +954,19 @@ check('the policy names everything a non-admin may not save', function() {
     return count($errors) === 3 && $clean === [] ?: json_encode([$errors, $clean]);
 });
 
+check('a column type it does not know is checked as the attribute it reads', function() {
+    // columnValue() reads any type but field and template as an attribute, so the policy has to
+    // see one too: `type: "x"` must not carry a denied attribute past it.
+    $errors = Plugin::getInstance()->querySource->policyErrors([
+        'elementType' => craft\elements\Entry::class,
+        'columns' => [['type' => 'x', 'value' => 'password'], ['value' => 'email'], ['type' => ['field'], 'value' => 'authKey']],
+    ]);
+    $types = array_map(fn ($type) => \justinholtweb\legs\services\QuerySource::columnType($type), ['field', 'template', 'attribute', 'x', null, 'Template']);
+
+    return count($errors) === 3 && $types === ['field', 'template', 'attribute', 'attribute', 'attribute', 'attribute']
+        ?: json_encode([$errors, $types]);
+});
+
 check('over HTTP, a table manager who is not an admin cannot save a user query', function() {
     $run = substr(bin2hex(random_bytes(3)), 0, 6);
     $password = 'legs-' . bin2hex(random_bytes(10));
