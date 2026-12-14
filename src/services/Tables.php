@@ -155,10 +155,14 @@ class Tables extends Component
      */
     public function duplicate(Table $table): ?Table
     {
+        $title = Craft::t('legs', '{title} copy', ['title' => $table->title]);
+
+        // The handle has to be settled here, not left blank for `beforeSave()` to fill in:
+        // `duplicateElement()` validates before it saves, and a blank handle fails `required`.
         /** @var Table $copy */
         $copy = Craft::$app->getElements()->duplicateElement($table, [
-            'title' => Craft::t('legs', '{title} copy', ['title' => $table->title]),
-            'handle' => null,
+            'title' => $title,
+            'handle' => $this->uniqueHandle($title),
         ]);
 
         return $copy;

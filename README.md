@@ -13,8 +13,10 @@ WordPress cannot do, like building a table from an element query.
 
 ## Requirements
 
-- Craft CMS 5.3 or later
+- Craft CMS 5.3 or later (5.12.1 or later for the MCP tools)
 - PHP 8.2 or later
+
+Legs 6 runs on Craft CMS 6; see its own branch and the upgrade guide.
 
 Optional:
 
@@ -341,6 +343,54 @@ including ones created later*, and one checkbox per table.
   was not given.
 - Only live tables are returned: a disabled table, or one in the trash, is never served, whatever
   the schema's other grants. A query-backed table's criteria never leave the server.
+- **Mutations** can set a Legs field. In inline mode it takes a `LegsInlineTableInput` — the field's
+  own stored shape, `{ data: { cells, headerRows, footerRows, columns, rows, merges }, options,
+  caption }` — and replaces the whole value; options you leave out take the field's defaults. In
+  reference mode it takes a list of table IDs, and IDs that aren't tables are dropped.
+
+```graphql
+mutation {
+  save_products_default_Entry(id: 12, specs: {
+    data: { cells: [["Size", "Chest"], ["S", "36"], ["M", "40"]], headerRows: 1 }
+    options: { compact: true }
+  }) { id }
+}
+```
+
+---
+
+## AI agents (MCP)
+
+On Craft 5.12.1 or later, Legs adds tools to Craft's MCP server, so an agent connected to your
+site (`php craft mcp/serve --user=…` for a desktop client, or Craft's HTTP MCP endpoint) can work
+with the table library the way an author does in the control panel.
+
+| Tool | Does | Needs |
+|---|---|---|
+| `legs_tables_list` | Lists the library: handle, name, size, how it was built, embed code. Search, filter by source, page. | View tables |
+| `legs_table_get` | One table: its cells as stored, header/footer counts, column and row options, merges, presentation options, and how to use it (`embedCode`, `richText`, `twig`). | View tables |
+| `legs_table_export` | CSV, the JSON round-trip document, the rendered HTML, or `grid` — what the renderer shows, formulas evaluated. | View tables |
+| `legs_table_create` | A new table from `cells` (rows of strings), or from an element `query` (Pro). | Create and edit tables |
+| `legs_table_update` | Changes only what it's given. `cells` replaces the grid; `options` are merged in. | Create and edit tables |
+| `legs_table_import` | Replaces a grid from CSV, TSV, the JSON export, or HTML with a `<table>`. | Create and edit tables |
+| `legs_table_duplicate` | Copies a table under a new handle. | Create and edit tables |
+| `legs_table_refresh` | Rebuilds a query-built table now (Pro). | Create and edit tables |
+| `legs_table_delete` | Moves a table to the trash and frees its handle. | Delete tables |
+
+Every tool checks the user's Legs permissions, and the rules are the control panel's: Lite's
+three-table limit, Pro options switched off on Lite, handle validation, and the query-table trust
+policy — a non-admin's query is limited to content element types, with no template columns and no
+`status` criterion. On a multi-site install the user also needs permission to edit the site they
+name. Tables are found by handle or ID.
+
+Every client is told, on connect, how a table gets into rich text: insert the table's `richText`
+markup — `<div class="legs-embed" data-legs-handle="…">{legs:…:render}</div>`, which is what the
+editor buttons insert — into a CKEditor, Redactor or plain HTML field.
+
+**Legs fields** take part in Craft's own `elements_*` tools. `elements_field_schema` describes a
+Legs field in inline mode as the grid document above, and in reference mode as a list of table
+IDs; `elements_create` and `elements_update` set them, and `elements_get` reads them back in the
+shape they were written.
 
 ---
 
@@ -380,7 +430,8 @@ Both insert the same block:
 | Merged cells | — | ✓ |
 | Formulas | — | ✓ |
 | Element-query tables and scheduled refresh | — | ✓ |
-| GraphQL (queries, the field, schema permissions) | ✓ | ✓ |
+| GraphQL (queries, the field, mutations, schema permissions) | ✓ | ✓ |
+| MCP tools for AI agents (Craft 5.12.1+) | ✓ | ✓ |
 | XLSX import and export | — | ✓ |
 
 A lapsed Pro licence **downgrades** rather than breaks: stored options are left untouched, the
@@ -391,10 +442,15 @@ is renewed.
 
 ## Settings
 
-Configurable in **Settings → Legs**, or in `config/legs.php`:
+Configurable in **Settings → Legs**, or in `config/legs.php`. The **Control Panel** group renames
+Legs in the sidebar and changes its icon — pick one of Craft's icons, or paste an SVG. An override
+set in Craft's own **Settings → Control Panel Navigation** still takes precedence.
 
 ```php
 return [
+    'navLabel' => null,             // the sidebar label; null for “Legs”
+    'navIcon' => null,              // a Craft icon name for the sidebar, e.g. 'table'
+    'navIconSvg' => null,           // or one <svg> element, sanitized when drawn; wins over navIcon
     'registerCss' => true,          // Legs' stylesheet, when a table renders
     'registerJs' => true,           // the runtime, when a table needs one
     'allowHtmlInCells' => true,     // purified on save and on render

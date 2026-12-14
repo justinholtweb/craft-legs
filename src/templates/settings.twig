@@ -1,5 +1,41 @@
 {% import '_includes/forms' as forms %}
 
+<h2>{{ 'Control Panel'|t('app') }}</h2>
+<p class="light">{{ 'How Legs appears in the sidebar. An override set in Settings → Control Panel Navigation takes precedence over these.'|t('legs') }}</p>
+
+{{ forms.textField({
+    label: 'Sidebar label'|t('legs'),
+    instructions: 'Leave empty for “Legs”.'|t('legs'),
+    id: 'navLabel',
+    name: 'navLabel',
+    value: settings.navLabel,
+    placeholder: 'Legs',
+    maxlength: 64,
+    errors: settings.getErrors('navLabel'),
+}) }}
+
+{{ forms.iconPickerField({
+    label: 'Sidebar icon'|t('legs'),
+    instructions: 'Leave empty for Legs’ own icon.'|t('legs'),
+    id: 'navIcon',
+    name: 'navIcon',
+    value: settings.navIcon,
+    errors: settings.getErrors('navIcon'),
+}) }}
+
+{{ forms.textareaField({
+    label: 'Custom SVG icon'|t('legs'),
+    instructions: 'Optional. Paste one `<svg>` element to use instead of the icon above. It’s sanitized every time it’s drawn; a single-color icon using `currentColor` matches the rest of the sidebar.'|t('legs'),
+    id: 'navIconSvg',
+    name: 'navIconSvg',
+    value: settings.navIconSvg,
+    rows: 4,
+    class: 'code',
+    errors: settings.getErrors('navIconSvg'),
+}) }}
+
+<hr>
+
 <h2>{{ 'Front-end assets'|t('legs') }}</h2>
 
 {{ forms.lightswitchField({

@@ -15,6 +15,7 @@ use justinholtweb\legs\elements\Table;
 use justinholtweb\legs\gql\interfaces\TableInterface;
 use justinholtweb\legs\gql\Scope;
 use justinholtweb\legs\gql\types\InlineTableType;
+use justinholtweb\legs\gql\types\input\InlineTableInput;
 use justinholtweb\legs\models\InlineTable;
 use justinholtweb\legs\models\RenderOptions;
 use justinholtweb\legs\models\TableData;
@@ -130,6 +131,13 @@ class TableField extends Field
                 );
             }
 
+            // A GraphQL mutation or an agent's `elements_update` may send only some options; the
+            // rest take this field's defaults rather than the plugin-wide ones.
+            $value['options'] = array_merge(
+                $this->newOptions()->toArray(),
+                is_array($value['options'] ?? null) ? $value['options'] : [],
+            );
+
             return InlineTable::fromArray($value);
         }
 
@@ -229,6 +237,32 @@ class TableField extends Field
                 ? TableInterface::getType()
                 : Type::nonNull(Type::listOf(Type::nonNull(TableInterface::getType()))),
             'resolve' => self::class . '::resolveReferenceGql',
+        ];
+    }
+
+    /**
+     * What a mutation — and, through it, an agent on Craft's MCP server — may set this field to.
+     *
+     * Inline mode takes the field's own serialized shape ({@see InlineTableInput}), so a value read
+     * back from `elements_get` round-trips. Reference mode takes table IDs, like any relation
+     * field; tables that don't exist are dropped on normalization.
+     */
+    public function getContentGqlMutationArgumentType(): Type|array
+    {
+        if ($this->mode === self::MODE_REFERENCE) {
+            return [
+                'name' => $this->handle,
+                'type' => Type::listOf(Type::int()),
+                'description' => $this->holdsOne()
+                    ? 'The ID of a Legs library table, in a list.'
+                    : 'IDs of Legs library tables, in order.',
+            ];
+        }
+
+        return [
+            'name' => $this->handle,
+            'type' => InlineTableInput::getType(),
+            'description' => 'This element’s own table: {data: {cells, headerRows, footerRows}, options, caption}. The whole value is replaced.',
         ];
     }
 
@@ -389,6 +423,8 @@ class TableField extends Field
             'name' => $this->handle,
             'namespacedId' => $view->namespaceInputId($this->getInputId()),
             'value' => $inline,
+            // Purified: the editor shows cells as HTML.
+            'editorJson' => Plugin::getInstance()->renderer->forEditing($inline->data)->toJson(),
             'isPro' => Plugin::getInstance()->isPro(),
         ]);
     }

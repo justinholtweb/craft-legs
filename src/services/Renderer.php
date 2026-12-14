@@ -260,6 +260,31 @@ class Renderer extends Component
     }
 
     /**
+     * A copy of the grid that is safe to hand to the grid editor.
+     *
+     * The editor shows cells as HTML (`contenteditable`), so a cell is markup in somebody's
+     * browser the moment the table screen or an entry opens — and a cell can come from another
+     * author, an import, or an element query over content anybody could write. Every cell that
+     * holds markup goes through the same purifier the front end uses; what comes back on save is
+     * then exactly what would render.
+     */
+    public function forEditing(TableData $data): TableData
+    {
+        $copy = TableData::fromArray($data->toArray());
+
+        foreach ($copy->cells as $r => $row) {
+            foreach ($row as $c => $cell) {
+                if (str_contains($cell, '<')) {
+                    // A fresh config each time: HTML Purifier finalises the one it is given.
+                    $copy->cells[$r][$c] = HtmlPurifier::process($cell, Plugin::getInstance()->purifierConfig());
+                }
+            }
+        }
+
+        return $copy;
+    }
+
+    /**
      * Decides what a column of values really is, by looking at the values rather than at the
      * header. A column of "1.10" and "1.9" must not sort as strings; "10 apples" must not sort
      * as numbers.

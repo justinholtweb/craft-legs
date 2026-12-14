@@ -22,6 +22,7 @@ use justinholtweb\legs\fields\TableField;
 use justinholtweb\legs\models\CellMerge;
 use justinholtweb\legs\models\ColumnOptions;
 use justinholtweb\legs\models\RenderOptions;
+use justinholtweb\legs\models\Settings;
 use justinholtweb\legs\models\TableData;
 use justinholtweb\legs\Plugin;
 use justinholtweb\legs\twig\LegsVariable;
@@ -1036,6 +1037,117 @@ check('Lite refuses a fourth table', function() {
     Craft::$app->getPlugins()->switchEdition('legs', Plugin::EDITION_PRO);
 
     return ($count >= 3) === !$canCreate ?: "count=$count canCreate=" . var_export($canCreate, true);
+});
+
+section('Editor safety');
+
+check('the grid editor never gets a cell’s script', function() {
+    $data = TableData::fromRows([['a'], ['<img src=x onerror=alert(1)><strong>ok</strong>'], ['1 < 2']], 1);
+    $safe = Plugin::getInstance()->renderer->forEditing($data);
+
+    return !str_contains($safe->cell(1, 0), 'onerror') && str_contains($safe->cell(1, 0), '<strong>ok</strong>')
+        && $data->cell(1, 0) === '<img src=x onerror=alert(1)><strong>ok</strong>'
+        ?: json_encode($safe->cells);
+});
+
+section('Duplicate');
+
+check('a duplicate gets a free handle from its new title', function() use ($table) {
+    $copy = Plugin::getInstance()->tables->duplicate($table);
+
+    try {
+        return $copy !== null && $copy->id !== $table->id && $copy->handle !== $table->handle
+            && str_ends_with((string)$copy->title, 'copy')
+            && $copy->getData()->toArray() === $table->getData()->toArray()
+            ?: 'copy: ' . json_encode([$copy?->handle, $copy?->title]);
+    } finally {
+        if ($copy) {
+            Craft::$app->getElements()->deleteElement($copy, true);
+        }
+    }
+});
+
+section('Sidebar');
+
+$navBase = fn() => ['label' => 'Legs', 'url' => 'legs', 'icon' => '/legs-icon.svg'];
+$navSettings = function(array $values): Settings {
+    $settings = new Settings();
+    $settings->setAttributes($values, false);
+
+    return $settings;
+};
+
+check('no settings leaves the item alone', function() use ($plugin, $navBase, $navSettings) {
+    return $plugin->customiseNavItem($navBase(), $navSettings([])) === $navBase() ?: 'changed';
+});
+
+check('a label replaces “Legs”', function() use ($plugin, $navBase, $navSettings) {
+    return $plugin->customiseNavItem($navBase(), $navSettings(['navLabel' => ' Price lists ']))['label'] === 'Price lists';
+});
+
+check('an icon name from the picker is used', function() use ($plugin, $navBase, $navSettings) {
+    return $plugin->customiseNavItem($navBase(), $navSettings(['navIcon' => 'table']))['icon'] === 'table';
+});
+
+check('an unknown icon name falls back to Legs’ own', function() use ($plugin, $navBase, $navSettings) {
+    return $plugin->customiseNavItem($navBase(), $navSettings(['navIcon' => 'no-such-icon-anywhere']))['icon'] === '/legs-icon.svg';
+});
+
+check('pasted SVG wins, sanitized', function() use ($plugin, $navBase, $navSettings) {
+    $svg = '<svg viewBox="0 0 10 10" onload="alert(1)"><script>alert(2)</script><rect width="10" height="10"/></svg>';
+    $icon = $plugin->customiseNavItem($navBase(), $navSettings(['navIcon' => 'table', 'navIconSvg' => $svg]))['icon'];
+
+    return str_contains($icon, '<rect') && !str_contains($icon, 'script') && !str_contains($icon, 'onload') ?: $icon;
+});
+
+check('settings refuse an icon that isn’t one, and markup that isn’t SVG', function() use ($navSettings) {
+    $settings = $navSettings(['navIcon' => 'no-such-icon-anywhere', 'navIconSvg' => '<div>no</div>']);
+    $settings->validate();
+
+    return $settings->hasErrors('navIcon') && $settings->hasErrors('navIconSvg') ?: json_encode($settings->getErrors());
+});
+
+check('settings accept a real icon and real SVG', function() use ($navSettings) {
+    $settings = $navSettings(['navLabel' => 'Tables', 'navIcon' => 'table', 'navIconSvg' => '<svg viewBox="0 0 1 1"><path d="M0 0h1v1z"/></svg>']);
+
+    return $settings->validate() ?: json_encode($settings->getErrors());
+});
+
+section('Field mutation input');
+
+check('an inline field takes its own serialized shape from a mutation', function() {
+    $field = new TableField();
+    $field->mode = TableField::MODE_INLINE;
+    $field->handle = 'legsCheckInline';
+    $field->defaultOptions = ['sortable' => false, 'compact' => true];
+    $argument = $field->getContentGqlMutationArgumentType();
+    $type = $argument['type'] ?? null;
+
+    if (!$type instanceof GraphQL\Type\Definition\InputObjectType) {
+        return 'not an input object: ' . get_debug_type($type);
+    }
+
+    $normalizer = $type->config['normalizeValue'];
+    $value = $field->normalizeValue($normalizer([
+        'data' => ['cells' => [['a', 'b'], ['1', '2']], 'headerRows' => 1],
+        'options' => ['striped' => false],
+        'caption' => null,
+    ]));
+
+    // Unsent options take the field's defaults, not the plugin's.
+    return $value->data->cell(1, 1) === '2' && $value->options->striped === false
+        && $value->options->sortable === false && $value->options->compact === true && $value->caption === null
+        ?: json_encode($value->toArray());
+});
+
+check('a reference field takes table IDs', function() {
+    $field = new TableField();
+    $field->mode = TableField::MODE_REFERENCE;
+    $field->handle = 'legsCheckRef';
+    $type = $field->getContentGqlMutationArgumentType()['type'] ?? null;
+
+    return $type instanceof GraphQL\Type\Definition\ListOfType && $type->getWrappedType() === GraphQL\Type\Definition\Type::int()
+        ?: get_debug_type($type);
 });
 
 section('Cleanup');

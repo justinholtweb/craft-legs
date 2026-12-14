@@ -14,6 +14,18 @@ use craft\base\Model;
  */
 class Settings extends Model
 {
+    /** The largest custom sidebar SVG accepted, in bytes. */
+    public const MAX_SVG_BYTES = 20000;
+
+    /** The control panel sidebar label. Empty uses "Legs". */
+    public ?string $navLabel = null;
+
+    /** The control panel sidebar icon: a name from Craft's icon picker (e.g. `table`). */
+    public ?string $navIcon = null;
+
+    /** Raw SVG for the sidebar icon. Wins over `navIcon`. Stored as entered and sanitized every time it's drawn. */
+    public ?string $navIconSvg = null;
+
     /** Whether Legs registers its own stylesheet when a table renders. */
     public bool $registerCss = true;
 
@@ -60,7 +72,71 @@ class Settings extends Model
             // A path, not a URL: no scheme, no leading slash, no query string.
             [['exportPath'], 'match', 'pattern' => '/^[A-Za-z0-9][A-Za-z0-9\-_\/]*$/', 'skipOnEmpty' => true],
             [['defaultOptions'], 'safe'],
+            [['navLabel', 'navIcon', 'navIconSvg'], 'trim'],
+            [['navLabel'], 'string', 'max' => 64],
+            [['navIcon'], 'validateNavIcon', 'skipOnEmpty' => true],
+            [['navIconSvg'], 'string', 'max' => self::MAX_SVG_BYTES],
+            [['navIconSvg'], 'validateNavIconSvg', 'skipOnEmpty' => true],
         ];
+    }
+
+    public function validateNavIcon(string $attribute): void
+    {
+        if (!self::iconExists((string)$this->$attribute)) {
+            $this->addError($attribute, Craft::t('legs', 'Choose an icon from the icon picker.'));
+        }
+    }
+
+    public function validateNavIconSvg(string $attribute): void
+    {
+        if (!self::isSvgMarkup((string)$this->$attribute)) {
+            $this->addError($attribute, Craft::t('legs', 'Paste a single <svg> element.'));
+        }
+    }
+
+    /**
+     * Whether an icon name is one of Craft's bundled icons (the set the icon picker offers).
+     */
+    public static function iconExists(string $name): bool
+    {
+        if ($name === '' || strlen($name) > 64 || !preg_match('/^[a-z0-9]+(-[a-z0-9]+)*$/', $name)) {
+            return false;
+        }
+
+        foreach (["@appicons/$name.svg", "@app/icons/solid/$name.svg", "@app/icons/custom-icons/$name.svg"] as $alias) {
+            $path = Craft::getAlias($alias, false);
+
+            if (is_string($path) && is_file($path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Whether the text is one `<svg>` element, optionally after an XML declaration, comments or a
+     * doctype. Checked before the markup goes anywhere near `Html::svg()`, which would otherwise
+     * treat a non-SVG string as a file path.
+     */
+    public static function isSvgMarkup(string $svg): bool
+    {
+        $svg = trim($svg);
+
+        if (!preg_match('/^(<\?xml[^>]*\?>\s*)?(<!--.*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/is', $svg)
+            || !preg_match('/<\/svg>\s*$/i', $svg)
+        ) {
+            return false;
+        }
+
+        $previous = libxml_use_internal_errors(true);
+        $doc = new \DOMDocument();
+        // No network access, no entity expansion
+        $loaded = $doc->loadXML($svg, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+
+        return $loaded && $doc->documentElement !== null && strtolower($doc->documentElement->localName) === 'svg';
     }
 
     public function attributeLabels(): array
@@ -73,6 +149,9 @@ class Settings extends Model
             'exportPath' => Craft::t('legs', 'Front-end download path'),
             'refreshInterval' => Craft::t('legs', 'Refresh interval'),
             'refreshOnElementSave' => Craft::t('legs', 'Refresh on element save'),
+            'navLabel' => Craft::t('legs', 'Sidebar label'),
+            'navIcon' => Craft::t('legs', 'Sidebar icon'),
+            'navIconSvg' => Craft::t('legs', 'Custom SVG icon'),
         ];
     }
 

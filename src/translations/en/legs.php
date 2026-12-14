@@ -162,4 +162,13 @@ return [
     'Legs tables' => 'Legs tables',
     'Query for all tables, including ones created later' => 'Query for all tables, including ones created later',
     'Query for the “{name}” table' => 'Query for the “{name}” table',
+    'How Legs appears in the sidebar. An override set in Settings → Control Panel Navigation takes precedence over these.' => 'How Legs appears in the sidebar. An override set in Settings → Control Panel Navigation takes precedence over these.',
+    'Sidebar label' => 'Sidebar label',
+    'Leave empty for “Legs”.' => 'Leave empty for “Legs”.',
+    'Sidebar icon' => 'Sidebar icon',
+    'Leave empty for Legs’ own icon.' => 'Leave empty for Legs’ own icon.',
+    'Custom SVG icon' => 'Custom SVG icon',
+    'Optional. Paste one `<svg>` element to use instead of the icon above. It’s sanitized every time it’s drawn; a single-color icon using `currentColor` matches the rest of the sidebar.' => 'Optional. Paste one `<svg>` element to use instead of the icon above. It’s sanitized every time it’s drawn; a single-color icon using `currentColor` matches the rest of the sidebar.',
+    'Choose an icon from the icon picker.' => 'Choose an icon from the icon picker.',
+    'Paste a single <svg> element.' => 'Paste a single <svg> element.',
 ];

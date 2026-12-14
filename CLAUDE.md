@@ -133,6 +133,26 @@ one anonymous, site-facing surface, gated solely by a table's own `downloadable`
   the raw setting, so the tidied-up one is `normalizedExportPath()` — `exportPath()` beside
   `$exportPath` would make `settings.exportPath` mean one thing in a template and another in PHP.
 
+- **HTML Purifier finalises the config it is given.** `HtmlPurifier::process()` twice with the same
+  `HTMLPurifier_Config` throws "Cannot retrieve raw definition after it has already been setup", so
+  call `Plugin::purifierConfig()` per cell.
+- **The grid editor shows cells as HTML (`contenteditable`).** Hand it
+  `Renderer::forEditing()`, never the raw grid — before 5.3.0 a cell from another author, an import
+  or a query table over anybody's content could run script in an admin's browser.
+- **The MCP SDK validates arguments after converting them to PHP arrays**, so an agent's `{}`
+  arrives as `[]` and fails an `object` schema. Object schemas that may be empty also accept an
+  empty array (`mcp\Schemas`). The same `Schemas` constants describe the field's GraphQL input
+  (`inputSchema`), which is what Craft's `elements_*` tools show agents.
+- **`Tables::duplicate()` must set the handle itself**: `duplicateElement()` validates before
+  `beforeSave()` could fill in a blank one.
+
+## MCP (5.3.0+)
+
+`mcp\LegsTools` registers on Craft 5.12.1+ only (`Plugin::mcpAvailable()`), so Legs still installs
+on 5.3. Tool names and schemas are shared with Legs 6 (`~/Sites/craft6-ports/craft-legs`, branch
+`6.0.0`) — change both or neither; public approvals are stored by tool name. Plugin services are
+reached through `Plugin::getInstance()` in tools (the MCP container would autowire fresh copies).
+
 See also `[[craft-plugin-gotchas]]` in the shared memory for family-wide traps.
 
 ## Query-table trust
@@ -151,10 +171,11 @@ No local PHP on this Mac. Everything runs inside the plugin-testing container:
 
 ```sh
 cd ~/Sites/plugin-testing
-ddev exec php /var/www/craft-legs/tests/integration/checks.php     # 87 checks
-docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-legs/tests/integration/graphql.php   # 34 checks
+ddev exec php /var/www/craft-legs/tests/integration/checks.php     # 98 checks
+docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-legs/tests/integration/graphql.php   # 36 checks
+docker exec -w /var/www/html ddev-plugin-testing-web php /var/www/craft-legs/tests/integration/mcp.php       # 44 checks (php craft mcp/serve over stdio)
 ddev exec bash -c 'find /var/www/craft-legs/src -name "*.php" -print0 | xargs -0 -n1 php -l'
-docker exec -w /sites/craft-legs ddev-phpstan-runner-web bash -c 'vendor/bin/phpstan analyse --memory-limit=1G && vendor/bin/ecs check'   # level 4, clean
+docker exec -w /sites/craft-legs ddev-phpstan-runner-web bash -c 'vendor/bin/phpstan analyse --memory-limit=1G && vendor/bin/ecs check'   # level 4, clean (needs Craft 5.12+ in the plugin's own vendor for the MCP classes: `composer update craftcms/cms` there)
 ```
 
 The checks are idempotent and self-cleaning. Front-end demo page: `/legs-test` in the harness.

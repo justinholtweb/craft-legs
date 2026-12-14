@@ -80,6 +80,7 @@ if (isset($options['case'])) {
     $scope = array_merge($scope, match ($case) {
         'all', 'lite' => ['legsTables.all:read', 'elements.inactive:read'],
         'one' => ['legsTables.' . $state['uids']['open'] . ':read'],
+        'mutate' => ['sections.' . $section->uid . ':save', 'legsTables.all:read'],
         default => [],
     });
 
@@ -313,6 +314,44 @@ if (isset($options['case'])) {
         });
     }
 
+    if ($case === 'mutate') {
+        $mutation = 'save_' . SECTION_HANDLE . '_' . ENTRY_TYPE . '_Entry';
+
+        check('a mutation sets the inline table, options it leaves out keeping the field’s defaults', function() use ($run, $state, $mutation) {
+            $result = $run(sprintf(
+                'mutation { %s(id: %d, legsInline: { data: { cells: [["Size", "Chest"], ["S", "36"], ["M", "40"]], headerRows: 1, columns: [{}, { align: right }] }, options: { compact: true, responsive: stack }, caption: "Sizes" }) { id } }',
+                $mutation,
+                $state['entryId'],
+            ));
+
+            if (!empty($result['errors'])) {
+                return json_encode($result['errors']);
+            }
+
+            $entry = Entry::find()->id($state['entryId'])->status(null)->one();
+            $inline = $entry?->getFieldValue('legsInline');
+
+            return $inline && $inline->data->cell(2, 0) === 'M' && $inline->caption === 'Sizes'
+                && $inline->options->compact === true && $inline->options->responsive === 'stack'
+                && $inline->options->sortable === true && $inline->data->columns[1]->align === 'right'
+                ?: json_encode($inline?->toArray());
+        });
+
+        check('a mutation sets a reference field by ID, dropping an ID that isn’t a table', function() use ($run, $state, $mutation) {
+            $result = $run(sprintf('mutation { %s(id: %d, legsRef: [%d, 99999999]) { id } }', $mutation, $state['entryId'], $state['ids']['other']));
+
+            if (!empty($result['errors'])) {
+                return json_encode($result['errors']);
+            }
+
+            $entry = Entry::find()->id($state['entryId'])->status(null)->one();
+            $ref = $entry?->getFieldValue('legsRef');
+            $ids = $ref instanceof Table ? [$ref->id] : array_map(fn($t) => $t->id, $ref?->all() ?? []);
+
+            return $ids === [$state['ids']['other']] ?: json_encode($ids);
+        });
+    }
+
     echo "__COUNTS__ $passed $failed\n";
     exit(0);
 }
@@ -452,7 +491,8 @@ if ($entry && isset($tables['open'], $tables['other'])) {
     ]));
 
     // The no-access schema first, per the round's gotcha list; then each in its own process anyway.
-    foreach (['none', 'one', 'all', 'lite'] as $case) {
+    // `mutate` last: it rewrites the entry the read cases look at.
+    foreach (['none', 'one', 'all', 'lite', 'mutate'] as $case) {
         $output = [];
         exec(sprintf('php %s --case=%s --state=%s 2>&1', escapeshellarg(__FILE__), $case, escapeshellarg($state)), $output);
 

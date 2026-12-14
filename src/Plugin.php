@@ -12,6 +12,7 @@ use craft\events\RegisterGqlTypesEvent;
 use craft\events\RegisterUrlRulesEvent;
 use craft\events\RegisterUserPermissionsEvent;
 use craft\helpers\FileHelper;
+use craft\helpers\Html;
 use craft\services\Elements;
 use craft\services\Fields;
 use craft\services\Gql;
@@ -33,6 +34,7 @@ use justinholtweb\legs\services\Renderer;
 use justinholtweb\legs\services\Tables;
 use justinholtweb\legs\twig\Extension;
 use justinholtweb\legs\twig\LegsVariable;
+use Throwable;
 use yii\base\Event;
 
 /**
@@ -59,6 +61,9 @@ class Plugin extends BasePlugin
 
     /** Log category used by everything in the plugin. */
     public const LOG_CATEGORY = 'legs';
+
+    /** The first Craft release whose MCP server Legs registers its tools with. */
+    public const MCP_MIN_CRAFT_VERSION = '5.12.1';
 
     public string $schemaVersion = '1.1.0';
     public bool $hasCpSection = true;
@@ -98,6 +103,7 @@ class Plugin extends BasePlugin
         $this->registerGraphQl();
         $this->registerTwig();
         $this->registerRichTextIntegrations();
+        $this->registerMcp();
         $this->querySource->register();
     }
 
@@ -126,7 +132,58 @@ class Plugin extends BasePlugin
             ];
         }
 
+        return $this->customiseNavItem($item, $this->getSettings());
+    }
+
+    /**
+     * The sidebar label and icon from settings: label, then pasted SVG (sanitized every time it's
+     * drawn), then an icon name, then Legs' own icon. Craft's Settings → Control Panel Navigation
+     * overrides still win, because Craft applies them afterwards. A bad value never breaks the nav.
+     *
+     * @param array<string, mixed> $item
+     * @return array<string, mixed>
+     */
+    public function customiseNavItem(array $item, Settings $settings): array
+    {
+        $label = trim((string)$settings->navLabel);
+
+        if ($label !== '') {
+            $item['label'] = $label;
+        }
+
+        $svg = trim((string)$settings->navIconSvg);
+        $icon = trim((string)$settings->navIcon);
+
+        try {
+            if ($svg !== '' && Settings::isSvgMarkup($svg)) {
+                $sanitized = Html::svg($svg, true, true, true);
+
+                if ($sanitized !== '') {
+                    $item['icon'] = $sanitized;
+
+                    return $item;
+                }
+            }
+
+            if ($icon !== '' && Settings::iconExists($icon)) {
+                $item['icon'] = $icon;
+            }
+        } catch (Throwable $e) {
+            Craft::warning("Couldn’t draw the custom nav icon: {$e->getMessage()}", self::LOG_CATEGORY);
+        }
+
         return $item;
+    }
+
+    /**
+     * Whether Craft's MCP server is here to register with: Craft 5.12.1 or later, where the
+     * server, its attributes and `McpOutputContext` all exist. Legs still installs on 5.3+.
+     */
+    public static function mcpAvailable(?string $craftVersion = null): bool
+    {
+        return version_compare($craftVersion ?? Craft::$app->getVersion(), self::MCP_MIN_CRAFT_VERSION, '>=')
+            && class_exists(\craft\services\Mcp::class)
+            && class_exists(\Mcp\Capability\Attribute\McpTool::class);
     }
 
     protected function createSettingsModel(): ?Model
@@ -302,6 +359,35 @@ class Plugin extends BasePlugin
 
             $event->queries[Craft::t('legs', 'Legs tables')] = $components;
         });
+    }
+
+    /**
+     * Legs' tools on Craft's MCP server (`php craft mcp/serve`, or HTTP), and a line in the
+     * instructions every client gets on connect saying how a table gets into rich text. Legs
+     * fields take part in core's `elements_*` tools through their GraphQL input type, which core
+     * turns into the field's JSON schema; their output is the field's own serialized value.
+     */
+    private function registerMcp(): void
+    {
+        if (!self::mcpAvailable()) {
+            return;
+        }
+
+        Event::on(
+            \craft\services\Mcp::class,
+            \craft\services\Mcp::EVENT_REGISTER_CAPABILITY_TYPES,
+            static function(RegisterComponentTypesEvent $event) {
+                $event->types[] = mcp\LegsTools::class;
+            },
+        );
+
+        Event::on(
+            \craft\mcp\AdminInstructions::class,
+            \craft\mcp\AdminInstructions::EVENT_COLLECT_SERVER_INSTRUCTIONS,
+            static function(\craft\mcp\events\CollectingServerInstructions $event) {
+                $event->instructions[] = mcp\LegsTools::SERVER_INSTRUCTIONS;
+            },
+        );
     }
 
     private function registerTwig(): void

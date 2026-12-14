@@ -102,6 +102,8 @@ class TablesController extends Controller
 
         return $this->renderTemplate('legs/tables/_edit', [
             'table' => $table,
+            // Purified: the editor shows cells as HTML.
+            'editorJson' => $plugin->renderer->forEditing($table->getData())->toJson(),
             'isNew' => !$table->id,
             'isPro' => $plugin->isPro(),
             'elementTypes' => $this->elementTypeOptions(),
