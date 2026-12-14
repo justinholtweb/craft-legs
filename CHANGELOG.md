@@ -1,6 +1,6 @@
 # Release Notes for Legs
 
-## 5.3.0 - Unreleased
+## 5.3.0 - 2026-12-14
 ### Added
 
 - **Tools for AI agents on Craft's MCP server** (Craft 5.12.1+). `legs_tables_list`,
