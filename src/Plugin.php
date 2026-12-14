@@ -1,68 +1,165 @@
 <?php
 
-namespace justinholtweb\legs;
+declare(strict_types=1);
 
-use Craft;
-use craft\base\Model;
-use craft\base\Plugin as BasePlugin;
-use craft\events\RegisterComponentTypesEvent;
-use craft\events\RegisterGqlQueriesEvent;
-use craft\events\RegisterGqlSchemaComponentsEvent;
-use craft\events\RegisterGqlTypesEvent;
-use craft\events\RegisterUrlRulesEvent;
-use craft\events\RegisterUserPermissionsEvent;
-use craft\helpers\FileHelper;
-use craft\services\Elements;
-use craft\services\Fields;
-use craft\services\Gql;
-use craft\services\UserPermissions;
-use craft\web\twig\variables\CraftVariable;
-use craft\web\UrlManager;
-use HTMLPurifier_Config;
-use justinholtweb\legs\elements\Table;
-use justinholtweb\legs\fields\TableField;
-use justinholtweb\legs\gql\interfaces\TableInterface;
-use justinholtweb\legs\gql\Scope;
-use justinholtweb\legs\gql\TableQueries;
-use justinholtweb\legs\models\Settings;
-use justinholtweb\legs\services\Exporter;
-use justinholtweb\legs\services\Formulas;
-use justinholtweb\legs\services\Importer;
-use justinholtweb\legs\services\QuerySource;
-use justinholtweb\legs\services\Renderer;
-use justinholtweb\legs\services\Tables;
-use justinholtweb\legs\twig\Extension;
-use justinholtweb\legs\twig\LegsVariable;
-use yii\base\Event;
+namespace JustinHoltWeb\Legs;
+
+use CraftCms\Cms\Cp\Data\NavItem;
+use CraftCms\Cms\GarbageCollection\Actions\DeletePartialElements;
+use CraftCms\Cms\GarbageCollection\Events\RunningGarbageCollection;
+use CraftCms\Cms\Gql\Events\GqlSchemaComponentsResolving;
+use CraftCms\Cms\Mcp\CapabilityRegistry;
+use CraftCms\Cms\Mcp\Events\CollectingServerInstructions;
+use CraftCms\Cms\Plugin\Plugin as BasePlugin;
+use CraftCms\Cms\Support\Facades\HtmlSanitizers;
+use CraftCms\Cms\Support\Facades\Sites;
+use CraftCms\Cms\Support\Html;
+use CraftCms\Cms\Twig\Events\TwigCreated;
+use CraftCms\Cms\Twig\Variables\CraftVariable;
+use CraftCms\Cms\Ui\Controls\Choice;
+use CraftCms\Cms\Ui\Controls\IconPicker;
+use CraftCms\Cms\Ui\Controls\Lightswitch;
+use CraftCms\Cms\Ui\Controls\Text;
+use CraftCms\Cms\Ui\Controls\Textarea;
+use CraftCms\Cms\Ui\Nodes\Field;
+use CraftCms\Cms\Ui\Nodes\Heading;
+use CraftCms\Cms\Ui\Ui;
+use CraftCms\Cms\Ui\UiContext;
+use CraftCms\Cms\Ui\UiControlTypes;
+use CraftCms\Cms\User\Data\Permission;
+use CraftCms\Cms\View\Events\TemplateGlobalsResolving;
+use CraftCms\Cms\View\TemplateMode;
+use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
+use Illuminate\View\Compilers\BladeCompiler;
+use JustinHoltWeb\Legs\Console\Commands\TablesExportCommand;
+use JustinHoltWeb\Legs\Console\Commands\TablesImportCommand;
+use JustinHoltWeb\Legs\Console\Commands\TablesListCommand;
+use JustinHoltWeb\Legs\Console\Commands\TablesRefreshCommand;
+use JustinHoltWeb\Legs\Elements\Table;
+use JustinHoltWeb\Legs\Fields\TableField;
+use JustinHoltWeb\Legs\Gql\Interfaces\TableInterface;
+use JustinHoltWeb\Legs\Gql\Queries\TableQuery as GqlTableQuery;
+use JustinHoltWeb\Legs\Gql\Scope;
+use JustinHoltWeb\Legs\Mcp\LegsTools;
+use JustinHoltWeb\Legs\Models\Settings;
+use JustinHoltWeb\Legs\RichText\CkeditorIntegration;
+use JustinHoltWeb\Legs\Services\Exporter;
+use JustinHoltWeb\Legs\Services\Formulas;
+use JustinHoltWeb\Legs\Services\Importer;
+use JustinHoltWeb\Legs\Services\QuerySource;
+use JustinHoltWeb\Legs\Services\Renderer;
+use JustinHoltWeb\Legs\Services\Tables;
+use JustinHoltWeb\Legs\Twig\Extension;
+use JustinHoltWeb\Legs\Twig\LegsVariable;
+use JustinHoltWeb\Legs\Ui\Controls\GridControl;
+use Override;
+use Throwable;
+
+use function CraftCms\Cms\currentUser;
+use function CraftCms\Cms\t;
 
 /**
  * Legs — build a table once, use it anywhere.
- *
- * @property-read Tables $tables
- * @property-read Renderer $renderer
- * @property-read Formulas $formulas
- * @property-read Importer $importer
- * @property-read Exporter $exporter
- * @property-read QuerySource $querySource
- * @property-read Settings $settings
  *
  * @method Settings getSettings()
  */
 class Plugin extends BasePlugin
 {
-    public const EDITION_LITE = 'lite';
-    public const EDITION_PRO = 'pro';
+    public const string EDITION_LITE = 'lite';
 
-    public const PERMISSION_VIEW = 'legs:viewTables';
-    public const PERMISSION_MANAGE = 'legs:manageTables';
-    public const PERMISSION_DELETE = 'legs:deleteTables';
+    public const string EDITION_PRO = 'pro';
 
-    /** Log category used by everything in the plugin. */
-    public const LOG_CATEGORY = 'legs';
+    public const string PERMISSION_VIEW = 'legs:viewTables';
 
-    public string $schemaVersion = '1.1.0';
+    public const string PERMISSION_MANAGE = 'legs:manageTables';
+
+    public const string PERMISSION_DELETE = 'legs:deleteTables';
+
+    /**
+     * Legs 5's schema was 1.1.0; the bump runs the Craft 6 upgrade migration.
+     */
+    public string $schemaVersion = '6.0.0';
+
+    /**
+     * Sites upgrade from the last Legs 5 release, so its migrations are in place and
+     * `database/migrations/Install.php` can describe the final schema.
+     */
+    public string $minVersionRequired = '5.2.1';
+
     public bool $hasCpSection = true;
+
     public bool $hasCpSettings = true;
+
+    protected array $elementTypes = [
+        Table::class,
+    ];
+
+    protected array $fieldTypes = [
+        TableField::class,
+    ];
+
+    protected array $gqlTypes = [
+        TableInterface::class,
+    ];
+
+    protected array $gqlQueries = [
+        GqlTableQuery::class,
+    ];
+
+    protected array $commands = [
+        TablesListCommand::class,
+        TablesRefreshCommand::class,
+        TablesExportCommand::class,
+        TablesImportCommand::class,
+    ];
+
+    /**
+     * The table template. A project's own `templates/_legs/table.twig` is found first, so a site
+     * takes over the markup by creating that file.
+     */
+    protected array $siteTemplateRoots = [
+        '_legs' => __DIR__.'/../resources/site',
+    ];
+
+    /** The grid control's registration and the editor's styles, on every CP page. */
+    protected array $scripts = [
+        __DIR__.'/../resources/js/legs-cp.js' => 'js/legs-cp.js',
+    ];
+
+    protected array $styles = [
+        __DIR__.'/../resources/css/legs-cp.css' => 'css/legs-cp.css',
+    ];
+
+    /**
+     * Loaded by URL rather than on every page: the grid editor's ES modules (the CP imports them
+     * on demand), the CKEditor plugin, and the front-end runtime and stylesheet.
+     */
+    protected array $publishables = [
+        __DIR__.'/../resources/modules' => 'modules',
+        __DIR__.'/../resources/dist' => 'dist',
+    ];
+
+    /** @var list<class-string> One per request; the renderer's id counter has to be shared. */
+    private const array SERVICES = [
+        Tables::class, Renderer::class, Formulas::class, Importer::class, Exporter::class,
+        QuerySource::class, LegsVariable::class,
+    ];
+
+    // Services, as Legs 5 exposed them (`$plugin->tables`). In new code, resolve the class from
+    // the container.
+
+    public Tables $tables { get => app(Tables::class); }
+
+    public Renderer $renderer { get => app(Renderer::class); }
+
+    public Formulas $formulas { get => app(Formulas::class); }
+
+    public Importer $importer { get => app(Importer::class); }
+
+    public Exporter $exporter { get => app(Exporter::class); }
+
+    public QuerySource $querySource { get => app(QuerySource::class); }
 
     public static function editions(): array
     {
@@ -72,33 +169,43 @@ class Plugin extends BasePlugin
         ];
     }
 
-    public static function config(): array
+    #[Override]
+    protected static function createSettings(): Settings
     {
-        return [
-            'components' => [
-                'tables' => Tables::class,
-                'renderer' => Renderer::class,
-                'formulas' => Formulas::class,
-                'importer' => Importer::class,
-                'exporter' => Exporter::class,
-                'querySource' => QuerySource::class,
-            ],
-        ];
+        return new Settings;
     }
 
-    public function init(): void
+    #[Override]
+    public function register(): void
     {
-        parent::init();
+        parent::register();
 
-        $this->registerElementTypes();
-        $this->registerFieldTypes();
-        $this->registerCpRoutes();
-        $this->registerSiteRoutes();
-        $this->registerPermissions();
-        $this->registerGraphQl();
-        $this->registerTwig();
-        $this->registerRichTextIntegrations();
-        $this->querySource->register();
+        foreach (self::SERVICES as $service) {
+            $this->app->singleton($service);
+        }
+    }
+
+    public function boot(CapabilityRegistry $capabilities, UiControlTypes $controlTypes): void
+    {
+        $this->app->bind(Settings::class, fn () => $this->getSettings());
+
+        $controlTypes->register(GridControl::class);
+
+        $this->bootTemplates();
+        $this->bootGraphQl();
+        $this->bootMcp($capabilities);
+
+        app(QuerySource::class)->register();
+
+        // Editing affordances only: the ref tag CKEditor inserts is what renders, through Craft's
+        // own ref-tag parsing, so content written through it survives this integration's absence.
+        app(CkeditorIntegration::class)->boot();
+
+        Event::listen(RunningGarbageCollection::class, function (RunningGarbageCollection $event): void {
+            $event->garbageCollection->runActions([
+                [DeletePartialElements::class, ['elementType' => Table::class, 'table' => 'legs_tables']],
+            ]);
+        });
     }
 
     /** Whether the Pro feature set is available. Every edition check goes through here. */
@@ -107,165 +214,176 @@ class Plugin extends BasePlugin
         return $this->is(self::EDITION_PRO, '>=');
     }
 
-    public function getCpNavItem(): ?array
+    /**
+     * A front-end file's URL, versioned by the plugin version *and* the file's modification time:
+     * an ES module is cached far more stubbornly than a script tag, and a URL that stays the same
+     * while its contents change keeps browsers running the old module.
+     */
+    public function runtimeUrl(string $file): string
+    {
+        return $this->asset('dist/'.$file).'?v='.$this->assetVersion(__DIR__.'/../resources/dist/'.$file);
+    }
+
+    /** A CP module's URL, versioned the same way. */
+    public function moduleUrl(string $file): string
+    {
+        return $this->asset('modules/'.$file).'?v='.$this->assetVersion(__DIR__.'/../resources/modules/'.$file);
+    }
+
+    private function assetVersion(string $path): string
+    {
+        return substr(md5($this->version.'|'.(is_file($path) ? (string) filemtime($path) : '')), 0, 10);
+    }
+
+    // Control panel
+    // -------------------------------------------------------------------------
+
+    #[Override]
+    public function getCpNavItem(): NavItem|array|null
     {
         $item = parent::getCpNavItem();
-        $item['label'] = Craft::t('legs', 'Legs');
 
-        $item['subnav'] = [
-            'tables' => [
-                'label' => Craft::t('legs', 'Tables'),
-                'url' => 'legs/tables',
-            ],
+        if (! $item instanceof NavItem) {
+            return $item;
+        }
+
+        $subnav = [
+            new NavItem()->label(t('Tables', category: 'legs'))->href('legs/tables'),
         ];
 
-        if (Craft::$app->getUser()->getIsAdmin()) {
-            $item['subnav']['settings'] = [
-                'label' => Craft::t('legs', 'Settings'),
-                'url' => 'settings/plugins/legs',
-            ];
+        if (currentUser()?->isAdmin()) {
+            $subnav[] = new NavItem()->label(t('Settings', category: 'legs'))->href('settings/plugins/legs');
+        }
+
+        $item->label(t('Legs', category: 'legs'))->href('legs/tables')->subnav($subnav);
+
+        return $this->customiseNavItem($item, $this->getSettings());
+    }
+
+    /**
+     * The sidebar label and icon from settings: label, then pasted SVG (sanitized every time it's
+     * drawn), then an icon name, then Legs' own icon. Craft's own Settings → Control Panel
+     * Navigation overrides win, because Craft applies them afterwards. A bad value never takes the
+     * nav down.
+     */
+    public function customiseNavItem(NavItem $item, Settings $settings): NavItem
+    {
+        $label = trim((string) $settings->navLabel);
+
+        if ($label !== '') {
+            $item->label($label);
+        }
+
+        $svg = trim((string) $settings->navIconSvg);
+        $icon = trim((string) $settings->navIcon);
+
+        try {
+            if ($svg !== '' && Settings::isSvgMarkup($svg)) {
+                $sanitized = Html::svg($svg, sanitize: true, namespace: true);
+
+                if ($sanitized !== '') {
+                    return $item->iconSvg($sanitized)->icon(null);
+                }
+            }
+
+            if ($icon !== '' && Settings::iconExists($icon)) {
+                return $item->icon($icon)->iconSvg(null);
+            }
+        } catch (Throwable $e) {
+            Log::warning('Legs couldn’t draw the custom nav icon: '.$e->getMessage());
         }
 
         return $item;
     }
 
-    protected function createSettingsModel(): ?Model
+    #[Override]
+    public function settingsUi(UiContext $context = new UiContext): Ui
     {
-        return new Settings();
-    }
+        $sanitizers = array_map(
+            static fn (string $name) => ['label' => $name, 'value' => $name],
+            HtmlSanitizers::names(),
+        );
 
-    protected function settingsHtml(): ?string
-    {
-        return Craft::$app->getView()->renderTemplate('legs/settings', [
-            'settings' => $this->getSettings(),
-            'plugin' => $this,
-            'purifierConfigs' => $this->purifierConfigOptions(),
-        ]);
-    }
+        $nodes = [
+            Heading::make('legs-cp', t('Control Panel', category: 'legs'))
+                ->description(t('How Legs appears in the sidebar. An override set in Settings → Control Panel Navigation takes precedence over these.', category: 'legs')),
+            Field::make(t('Sidebar label', category: 'legs'), Text::make('navLabel')->placeholder('Legs')->maxLength(64))
+                ->instructions(t('Leave empty for “Legs”.', category: 'legs')),
+            Field::make(t('Sidebar icon', category: 'legs'), IconPicker::make('navIcon'))
+                ->instructions(t('Leave empty for Legs’ own icon.', category: 'legs')),
+            Field::make(t('Custom SVG icon', category: 'legs'), Textarea::make('navIconSvg')->rows(4)->monospace())
+                ->instructions(t('Optional. Paste one `<svg>` element to use instead of the icon above. It’s sanitized every time it’s drawn; a single-color icon using `currentColor` matches the rest of the sidebar.', category: 'legs')),
 
-    /**
-     * The HTML Purifier config cell content is cleaned with.
-     *
-     * Table cells are a rich-text surface like any other — an author can put a link or a
-     * `<strong>` in one — so they get the same treatment Craft's own rich-text fields get,
-     * including the site's own `config/htmlpurifier/` file if it has named one.
-     */
-    public function purifierConfig(): HTMLPurifier_Config
-    {
-        $config = HTMLPurifier_Config::createDefault();
-        $config->autoFinalize = false;
+            Heading::make('legs-assets', t('Front-end assets', category: 'legs')),
+            Field::make(t('Register the stylesheet', category: 'legs'), Lightswitch::make('registerCss'))
+                ->instructions(t('Legs adds its own small stylesheet when a table renders. Turn this off if you style tables yourself — the markup and the runtime work without it.', category: 'legs')),
+            Field::make(t('Register the runtime', category: 'legs'), Lightswitch::make('registerJs'))
+                ->instructions(t('The JavaScript that sorts, searches and pages a table. Only loaded on pages where a table actually needs it.', category: 'legs')),
 
-        $options = [
-            'Attr.AllowedFrameTargets' => ['_blank'],
-            'Attr.EnableID' => true,
-            'HTML.SafeIframe' => true,
+            Heading::make('legs-cells', t('Cell content', category: 'legs')),
+            Field::make(t('Allow HTML in cells', category: 'legs'), Lightswitch::make('allowHtmlInCells'))
+                ->instructions(t('On, a cell may hold a link or bold text, sanitized whenever it is shown. Off, a cell that looks like markup is shown as text.', category: 'legs')),
+            Field::make(t('HTML sanitizer', category: 'legs'), Choice::make('htmlSanitizer')->options($sanitizers)->placeholder(t('Craft’s default', category: 'legs')))
+                ->instructions(t('Which of Craft’s HTML sanitizers cleans cell markup — the same ones CKEditor fields choose from (`config/htmlsanitizer.php`).', category: 'legs')),
+
+            Heading::make('legs-downloads', t('Front-end downloads', category: 'legs')),
+            Field::make(t('Download path', category: 'legs'), Text::make('exportPath')->placeholder('legs/export')->monospace())
+                ->instructions(t('Where `/legs/export/prices/csv` style links live. Each table still has to be marked downloadable on its own — this only decides the URL. Leave blank to register no route at all.', category: 'legs')),
         ];
 
-        $file = $this->getSettings()->purifierConfig;
-
-        if ($file) {
-            $path = Craft::$app->getPath()->getConfigPath() . DIRECTORY_SEPARATOR . 'htmlpurifier' . DIRECTORY_SEPARATOR . $file . '.json';
-
-            if (is_file($path)) {
-                $decoded = json_decode(file_get_contents($path), true);
-
-                if (is_array($decoded)) {
-                    $options = $decoded;
-                }
-            }
+        if ($this->isPro()) {
+            $nodes[] = Heading::make('legs-query', t('Tables built from element queries', category: 'legs'));
+            $nodes[] = Field::make(t('Refresh when elements are saved', category: 'legs'), Lightswitch::make('refreshOnElementSave'))
+                ->instructions(t('Saving an element queues a rebuild of every query table that could contain it, collapsed so a bulk resave costs one rebuild rather than hundreds. Off, rebuild them with `php artisan legs:tables:refresh` on a schedule.', category: 'legs'));
         }
 
-        foreach ($options as $option => $value) {
-            $config->set($option, $value);
-        }
-
-        return $config;
+        return Ui::make($nodes);
     }
 
-    /** @return array<string, string> */
-    public function purifierConfigOptions(): array
+    #[Override]
+    protected function getPermissions(): array
     {
-        $options = ['' => Craft::t('legs', 'Default')];
-        $path = Craft::$app->getPath()->getConfigPath() . DIRECTORY_SEPARATOR . 'htmlpurifier';
-
-        if (is_dir($path)) {
-            foreach (FileHelper::findFiles($path, ['only' => ['*.json'], 'recursive' => false]) as $file) {
-                $name = pathinfo($file, PATHINFO_FILENAME);
-                $options[$name] = $name;
-            }
-        }
-
-        return $options;
+        return [
+            new Permission(
+                key: self::PERMISSION_VIEW,
+                label: t('View tables', category: 'legs'),
+                nested: collect([
+                    new Permission(
+                        key: self::PERMISSION_MANAGE,
+                        label: t('Create and edit tables', category: 'legs'),
+                    ),
+                    new Permission(
+                        key: self::PERMISSION_DELETE,
+                        label: t('Delete tables', category: 'legs'),
+                    ),
+                ]),
+            ),
+        ];
     }
 
-    private function registerElementTypes(): void
-    {
-        Event::on(Elements::class, Elements::EVENT_REGISTER_ELEMENT_TYPES, function(RegisterComponentTypesEvent $event) {
-            $event->types[] = Table::class;
-        });
-    }
-
-    private function registerFieldTypes(): void
-    {
-        Event::on(Fields::class, Fields::EVENT_REGISTER_FIELD_TYPES, function(RegisterComponentTypesEvent $event) {
-            $event->types[] = TableField::class;
-        });
-    }
-
-    private function registerCpRoutes(): void
-    {
-        Event::on(UrlManager::class, UrlManager::EVENT_REGISTER_CP_URL_RULES, function(RegisterUrlRulesEvent $event) {
-            $event->rules += [
-                'legs' => 'legs/tables/index',
-                'legs/tables' => 'legs/tables/index',
-                'legs/tables/new' => 'legs/tables/edit',
-                'legs/tables/<tableId:\d+>' => 'legs/tables/edit',
-            ];
-        });
-    }
+    // -------------------------------------------------------------------------
 
     /**
-     * The front-end download route, `legs/export/<handle>/<format>` unless the site moved it.
-     *
-     * Registered for everyone, because the gate is the table's own `downloadable` option rather
-     * than the existence of the route — a site with no downloadable tables has a route that
-     * 404s, which is what it would have anyway. A blank `exportPath` setting registers nothing.
+     * `craft.legs` and a `legs` global in Twig, `$legs` and `@legs(…)` in Blade, and the `legs`
+     * filter and function in Twig — all doors onto {@see LegsVariable}.
      */
-    private function registerSiteRoutes(): void
+    private function bootTemplates(): void
     {
-        $path = $this->getSettings()->normalizedExportPath();
+        CraftVariable::macro('legs', fn () => app(LegsVariable::class));
 
-        if ($path === null) {
-            return;
-        }
-
-        Event::on(UrlManager::class, UrlManager::EVENT_REGISTER_SITE_URL_RULES, function(RegisterUrlRulesEvent $event) use ($path) {
-            $event->rules += [
-                "$path/<handle:[\w\-]+>" => 'legs/export/download',
-                "$path/<handle:[\w\-]+>/<format:(csv|json|html|xlsx)>" => 'legs/export/download',
-            ];
+        Event::listen(TemplateGlobalsResolving::class, function (TemplateGlobalsResolving $event): void {
+            $event->globals['legs'] ??= app(LegsVariable::class);
         });
-    }
 
-    private function registerPermissions(): void
-    {
-        Event::on(UserPermissions::class, UserPermissions::EVENT_REGISTER_PERMISSIONS, function(RegisterUserPermissionsEvent $event) {
-            $event->permissions[] = [
-                'heading' => Craft::t('legs', 'Legs'),
-                'permissions' => [
-                    self::PERMISSION_VIEW => [
-                        'label' => Craft::t('legs', 'View tables'),
-                        'nested' => [
-                            self::PERMISSION_MANAGE => [
-                                'label' => Craft::t('legs', 'Create and edit tables'),
-                            ],
-                            self::PERMISSION_DELETE => [
-                                'label' => Craft::t('legs', 'Delete tables'),
-                            ],
-                        ],
-                    ],
-                ],
-            ];
+        Event::listen(TwigCreated::class, function (TwigCreated $event): void {
+            if ($event->templateMode === TemplateMode::Site) {
+                $event->twig->addExtension(new Extension);
+            }
+        });
+
+        $this->callAfterResolving('blade.compiler', function (BladeCompiler $blade): void {
+            // `@legs('prices')`, `@legs($entry->spec, ['compact' => true])`
+            $blade->directive('legs', fn (string $expression) => "<?php echo app(\\JustinHoltWeb\\Legs\\Twig\\LegsVariable::class)->render({$expression}); ?>");
         });
     }
 
@@ -275,62 +393,40 @@ class Plugin extends BasePlugin
      *
      * Not an edition feature — a headless site needs to read its tables as much as a Twig one.
      */
-    private function registerGraphQl(): void
+    private function bootGraphQl(): void
     {
-        Event::on(Gql::class, Gql::EVENT_REGISTER_GQL_TYPES, function(RegisterGqlTypesEvent $event) {
-            $event->types[] = TableInterface::class;
-        });
-
-        Event::on(Gql::class, Gql::EVENT_REGISTER_GQL_QUERIES, function(RegisterGqlQueriesEvent $event) {
-            $event->queries = array_merge($event->queries, TableQueries::getQueries());
-        });
-
-        Event::on(Gql::class, Gql::EVENT_REGISTER_GQL_SCHEMA_COMPONENTS, function(RegisterGqlSchemaComponentsEvent $event) {
+        Event::listen(GqlSchemaComponentsResolving::class, function (GqlSchemaComponentsResolving $event): void {
             $components = [
-                Scope::COMPONENT . '.' . Scope::ALL . ':read' => [
-                    'label' => Craft::t('legs', 'Query for all tables, including ones created later'),
+                Scope::COMPONENT.'.'.Scope::ALL.':read' => [
+                    'label' => t('Query for all tables, including ones created later', category: 'legs'),
                 ],
             ];
 
-            $primarySiteId = Craft::$app->getSites()->getPrimarySite()->id;
-
-            foreach ($this->tables->getAllTables($primarySiteId) as $table) {
-                $components[Scope::COMPONENT . '.' . $table->uid . ':read'] = [
-                    'label' => Craft::t('legs', 'Query for the “{name}” table', ['name' => $table->getUiLabel()]),
-                ];
+            try {
+                foreach (app(Tables::class)->getAllTables((int) Sites::getPrimarySite()->id) as $table) {
+                    $components[Scope::COMPONENT.'.'.$table->uid.':read'] = [
+                        'label' => t('Query for the “{name}” table', ['name' => $table->getUiLabel()], category: 'legs'),
+                    ];
+                }
+            } catch (Throwable) {
+                // Before the tables exist (mid-install), the all-tables grant is enough to show.
             }
 
-            $event->queries[Craft::t('legs', 'Legs tables')] = $components;
+            $event->queries[t('Legs tables', category: 'legs')] = $components;
         });
-    }
-
-    private function registerTwig(): void
-    {
-        Event::on(CraftVariable::class, CraftVariable::EVENT_INIT, function(Event $event) {
-            $event->sender->set('legs', LegsVariable::class);
-        });
-
-        Craft::$app->getView()->registerTwigExtension(new Extension());
     }
 
     /**
-     * Editing affordances only.
-     *
-     * Rendering inside rich text is done by Craft's own ref-tag parsing — see
-     * {@see Table::getRender()} — so these integrations exist purely to help an author write the
-     * tag without typing it, and their absence costs nothing but convenience.
+     * Legs' tools on Craft's MCP server (`php artisan craft:mcp:serve`, or HTTP), and a line in
+     * the instructions every client gets on connect saying how a table gets into rich text. Legs
+     * fields describe themselves to core's `elements_*` tools through their own interfaces.
      */
-    private function registerRichTextIntegrations(): void
+    private function bootMcp(CapabilityRegistry $capabilities): void
     {
-        // Purification happens on save, which can be a console request (a resave, a migration,
-        // an element API write), so this one is not CP-only.
-        (new richtext\PurifierSupport())->register();
+        $capabilities->register(LegsTools::class);
 
-        if (!Craft::$app->getRequest()->getIsCpRequest()) {
-            return;
-        }
-
-        (new richtext\CkeditorIntegration())->register();
-        (new richtext\RedactorIntegration())->register();
+        Event::listen(CollectingServerInstructions::class, function (CollectingServerInstructions $event): void {
+            $event->instructions[] = LegsTools::SERVER_INSTRUCTIONS;
+        });
     }
 }

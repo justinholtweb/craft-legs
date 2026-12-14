@@ -1,0 +1,338 @@
+/*
+ * Legs — control panel styles: the grid editor, the table picker, and an embed as it appears
+ * inside CKEditor. Loaded on every CP page.
+ *
+ * Every colour has a fallback: the Craft 6 control panel is styled by its web components, and many
+ * of Craft 5's colour variables are no longer defined.
+ */
+
+/* The grid editor ----------------------------------------------------------------------------- */
+
+.legs-editor {
+    border: 1px solid var(--hairline-color, #e3e5e8);
+    border-radius: var(--large-border-radius, 6px);
+    background: var(--gray-050, #f9fafb);
+    color: var(--text-color, #3f4d5a);
+}
+
+.legs-editor.is-invalid {
+    border-color: var(--error-color, #cf1124);
+}
+
+.legs-editor-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    padding: 8px;
+    border-bottom: 1px solid var(--hairline-color, #e3e5e8);
+}
+
+.legs-editor-button {
+    appearance: none;
+    padding: 4px 10px;
+    border: 1px solid var(--hairline-color, #d5d9de);
+    border-radius: var(--medium-border-radius, 5px);
+    background: var(--white, #fff);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.legs-editor-button:hover {
+    border-color: var(--link-color, #0b69a3);
+}
+
+.legs-editor-button:focus-visible {
+    outline: 2px solid var(--focus-color, #0b69a3);
+    outline-offset: 1px;
+}
+
+.legs-editor-button.is-primary {
+    border-color: var(--primary-color, #e5422b);
+    background: var(--primary-color, #e5422b);
+    color: #fff;
+}
+
+.legs-editor-scroll {
+    overflow: auto;
+    max-height: 60vh;
+    padding: 0 0 8px;
+}
+
+.legs-editor-grid {
+    border-collapse: separate;
+    border-spacing: 0;
+    background: var(--white, #fff);
+    font-size: 13px;
+    min-width: 100%;
+}
+
+.legs-editor-grid th,
+.legs-editor-grid td {
+    border-right: 1px solid var(--hairline-color, #e3e5e8);
+    border-bottom: 1px solid var(--hairline-color, #e3e5e8);
+    padding: 0;
+    vertical-align: top;
+}
+
+.legs-editor-grid .legs-corner,
+.legs-editor-grid .legs-colhead,
+.legs-editor-grid .legs-rowhead {
+    position: sticky;
+    padding: 3px 6px;
+    background: var(--gray-100, #f3f4f6);
+    color: var(--medium-text-color, #606d7b);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-align: center;
+    text-transform: uppercase;
+    cursor: pointer;
+    user-select: none;
+}
+
+.legs-editor-grid .legs-colhead { top: 0; z-index: 2; }
+.legs-editor-grid .legs-rowhead { left: 0; z-index: 1; min-width: 34px; }
+.legs-editor-grid .legs-corner { top: 0; left: 0; z-index: 3; }
+
+.legs-editor-grid .legs-colhead.is-selected,
+.legs-editor-grid .legs-rowhead.is-selected {
+    background: var(--light-sel-color, #cde6fb);
+    color: var(--text-color, #3f4d5a);
+}
+
+.legs-editor-cell {
+    min-width: 90px;
+    padding: 6px 8px;
+    outline: none;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.legs-editor-cell:focus {
+    box-shadow: inset 0 0 0 2px var(--link-color, #0b69a3);
+    background: var(--white, #fff);
+}
+
+.legs-editor-row.is-header .legs-editor-cell {
+    background: var(--gray-100, #f3f4f6);
+    font-weight: 600;
+}
+
+.legs-editor-row.is-footer .legs-editor-cell {
+    background: var(--gray-050, #f9fafb);
+    font-weight: 600;
+}
+
+.legs-editor-row.is-hidden .legs-editor-cell {
+    opacity: 0.45;
+    font-style: italic;
+}
+
+.legs-editor-cell.is-formula {
+    color: var(--enabled-color, #27ab83);
+    font-family: var(--mono-font, ui-monospace, monospace);
+}
+
+.legs-editor-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    padding: 8px;
+    border-top: 1px solid var(--hairline-color, #e3e5e8);
+    color: var(--medium-text-color, #606d7b);
+    font-size: 12px;
+}
+
+.legs-editor-footer .legs-spacer {
+    flex: 1 1 auto;
+}
+
+.legs-editor-status {
+    font-style: italic;
+}
+
+/* Dialogs ------------------------------------------------------------------------------------- */
+
+.legs-editor-dialog,
+.legs-picker {
+    width: 460px;
+    max-width: calc(100vw - 40px);
+    padding: 0;
+    border: 0;
+    border-radius: var(--large-border-radius, 8px);
+    background: var(--white, #fff);
+    color: var(--text-color, #3f4d5a);
+    box-shadow: 0 10px 40px rgb(0 0 0 / 25%);
+}
+
+.legs-editor-dialog::backdrop,
+.legs-picker::backdrop {
+    background: rgb(17 24 39 / 40%);
+}
+
+.legs-editor-dialog {
+    width: 560px;
+    padding: 24px;
+}
+
+.legs-editor-dialog h2,
+.legs-picker-heading {
+    margin: 0 0 12px;
+    font-size: 18px;
+}
+
+.legs-editor-paste {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 160px;
+    padding: 8px;
+    border: 1px solid var(--hairline-color, #d5d9de);
+    border-radius: var(--medium-border-radius, 5px);
+    font-family: var(--mono-font, ui-monospace, monospace);
+    font-size: 12px;
+}
+
+.legs-editor-replace {
+    display: block;
+    margin: 10px 0;
+}
+
+.legs-editor-dialog-buttons,
+.legs-picker-footer,
+.legs-picker-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+/* The table picker ---------------------------------------------------------------------------- */
+
+.legs-picker-body {
+    max-height: min(60vh, 460px);
+    overflow: auto;
+    padding: 24px 24px 12px;
+}
+
+.legs-picker-footer {
+    padding: 12px 24px 20px;
+}
+
+.legs-picker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-height: 60px;
+}
+
+.legs-picker-list.is-loading::before {
+    content: "";
+    display: block;
+    width: 18px;
+    height: 18px;
+    margin: 20px auto;
+    border: 2px solid var(--hairline-color, #d5d9de);
+    border-top-color: var(--link-color, #0b69a3);
+    border-radius: 50%;
+    animation: legs-spin 0.8s linear infinite;
+}
+
+@keyframes legs-spin {
+    to { transform: rotate(360deg); }
+}
+
+.legs-picker-row {
+    display: flex;
+    gap: 4px;
+    align-items: stretch;
+}
+
+.legs-picker-item {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    padding: 8px 10px;
+    border: 1px solid var(--hairline-color, #e3e5e8);
+    border-radius: var(--large-border-radius, 6px);
+    background: var(--white, #fff);
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.legs-picker-item:hover,
+.legs-picker-gear:hover {
+    border-color: var(--link-color, #0b69a3);
+}
+
+.legs-picker-gear {
+    flex: 0 0 auto;
+    width: 38px;
+    border: 1px solid var(--hairline-color, #e3e5e8);
+    border-radius: var(--large-border-radius, 6px);
+    background: var(--white, #fff);
+    color: var(--medium-text-color, #606d7b);
+    font-size: 15px;
+    cursor: pointer;
+}
+
+.legs-picker-title {
+    font-weight: 600;
+}
+
+.legs-picker-meta {
+    color: var(--medium-text-color, #606d7b);
+    font-size: 12px;
+}
+
+.legs-picker-options {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.legs-picker-option {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.legs-picker-option select,
+.legs-picker-option input {
+    width: 110px;
+}
+
+/* An embed as it appears inside CKEditor -------------------------------------------------------- */
+
+.legs-embed-card {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px dashed var(--hairline-color, #c8ccd2);
+    border-radius: var(--large-border-radius, 6px);
+    background: var(--gray-050, #f9fafb);
+    color: var(--text-color, #3f4d5a);
+    font-size: 13px;
+}
+
+.legs-embed-card::before {
+    content: "▦";
+    opacity: 0.6;
+}
+
+/* The element index ----------------------------------------------------------------------------- */
+
+.legs-embed-code {
+    font-size: 12px;
+    user-select: all;
+}

@@ -1,0 +1,24 @@
+{#
+  Replace a table's grid from a file. A plain multipart form: a file input cannot live in a Ui
+  form, and the table screen's own form already posts somewhere else.
+
+  Variables: table, site, action, isPro
+#}
+<form method="post" action="{{ action }}" enctype="multipart/form-data" class="legs-import">
+    {{ csrf_field() }}
+    <input type="hidden" name="siteId" value="{{ site.id }}">
+
+    <p>{{ 'The file replaces the whole grid for the {site} site. CSV, TSV, the JSON a Legs export writes, or HTML with a table in it.'|t('legs', { site: site.name }) }}{% if isPro %} {{ 'Spreadsheets (XLSX, XLS, ODS) work too.'|t('legs') }}{% endif %}</p>
+
+    <p>
+        <label for="legs-import-file"><strong>{{ 'File'|t('legs') }}</strong></label><br>
+        <input type="file" id="legs-import-file" name="file" required accept=".csv,.tsv,.txt,.json,.html,.htm{{ isPro ? ',.xlsx,.xls,.ods' }}">
+    </p>
+
+    <p>
+        <label for="legs-import-header"><strong>{{ 'Header rows'|t('legs') }}</strong></label><br>
+        <input type="number" id="legs-import-header" name="headerRows" value="1" min="0" max="20" style="width: 6em">
+    </p>
+
+    <p><button type="submit" class="legs-editor-button is-primary">{{ 'Import'|t('legs') }}</button></p>
+</form>

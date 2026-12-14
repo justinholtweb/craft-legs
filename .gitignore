@@ -1,7 +1,5 @@
-# Dependencies
-/vendor
-composer.lock
-
-# OS / editor cruft
 .DS_Store
-Thumbs.db
+/vendor/
+/composer.lock
+/.phpunit.cache/
+.phpunit.result.cache

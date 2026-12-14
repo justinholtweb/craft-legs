@@ -1,7 +1,7 @@
 {
     "name": "justinholtweb/craft-legs",
-    "description": "Build a table once, use it anywhere — a table library for Craft CMS with a spreadsheet editor, CKEditor and Redactor embedding, and sortable, searchable front-end tables.",
-    "version": "5.2.1",
+    "description": "Build a table once, use it anywhere — a table library for Craft CMS with a spreadsheet editor, CKEditor embedding, and sortable, searchable front-end tables.",
+    "version": "6.0.0-beta.1",
     "type": "craft-plugin",
     "keywords": [
         "craftcms",
@@ -10,9 +10,15 @@
         "tables",
         "tablepress",
         "spreadsheet",
-        "csv"
+        "csv",
+        "laravel",
+        "blade",
+        "graphql",
+        "mcp"
     ],
     "license": "proprietary",
+    "minimum-stability": "beta",
+    "prefer-stable": true,
     "authors": [
         {
             "name": "Justin Holt",
@@ -20,54 +26,63 @@
         }
     ],
     "support": {
-        "email": "justin@justinholt.com"
+        "email": "justin@justinholt.com",
+        "source": "https://github.com/justinholtweb/craft-legs",
+        "issues": "https://github.com/justinholtweb/craft-legs/issues"
     },
-    "minimum-stability": "stable",
-    "prefer-stable": true,
     "require": {
-        "php": "^8.2",
+        "php": "^8.5",
+        "ext-dom": "*",
         "ext-json": "*",
         "ext-mbstring": "*",
-        "craftcms/cms": "^5.3.0"
+        "craftcms/cms": "^6.0.0-beta.1"
     },
     "require-dev": {
-        "craftcms/ecs": "dev-main",
-        "craftcms/phpstan": "dev-main",
-        "phpstan/phpstan": "^1.12 || ^2.2",
-        "craftcms/ckeditor": "^4.0 || ^5.0",
-        "craftcms/redactor": "^4.0"
+        "craftcms/ckeditor": "^6.0.0-beta.1",
+        "larastan/larastan": "^3.13",
+        "laravel/pint": "^1.22",
+        "orchestra/testbench": "^11.0",
+        "pestphp/pest": "^5.0",
+        "pestphp/pest-plugin-laravel": "^5.0",
+        "phpstan/phpstan": "^2.1"
     },
     "suggest": {
+        "craftcms/ckeditor": "Adds a Table button to CKEditor fields that inserts an embed of a library table.",
         "phpoffice/phpspreadsheet": "Enables XLSX import and export (Pro)."
     },
     "autoload": {
         "psr-4": {
-            "justinholtweb\\legs\\": "src/"
+            "JustinHoltWeb\\Legs\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "justinholtweb\\legs\\tests\\": "tests/"
+            "JustinHoltWeb\\Legs\\Tests\\": "tests/"
         }
+    },
+    "scripts": {
+        "test": "pest",
+        "phpstan": "phpstan analyse --memory-limit=1G",
+        "check-cs": "pint --test",
+        "fix-cs": "pint"
     },
     "config": {
         "allow-plugins": {
             "craftcms/plugin-installer": true,
-            "yiisoft/yii2-composer": true
-        }
+            "pestphp/pest-plugin": true
+        },
+        "platform": {
+            "php": "8.5"
+        },
+        "sort-packages": true
     },
     "extra": {
         "name": "Legs",
         "handle": "legs",
         "developer": "Justin Holt",
         "developerUrl": "https://justinholt.com",
-        "documentationUrl": "https://github.com/justinholtweb/craft-legs/blob/main/README.md",
-        "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-legs/main/CHANGELOG.md",
-        "class": "justinholtweb\\legs\\Plugin"
-    },
-    "scripts": {
-        "check-cs": "ecs check --ansi",
-        "fix-cs": "ecs check --fix --ansi",
-        "phpstan": "phpstan --memory-limit=1G"
+        "documentationUrl": "https://github.com/justinholtweb/craft-legs/blob/6.0.0/README.md",
+        "changelogUrl": "https://raw.githubusercontent.com/justinholtweb/craft-legs/6.0.0/CHANGELOG.md",
+        "class": "JustinHoltWeb\\Legs\\Plugin"
     }
 }

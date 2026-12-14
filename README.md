@@ -2,7 +2,7 @@
 
 Build a table once, use it anywhere.
 
-Legs is a table plugin for Craft CMS 5. Authors edit tables in a spreadsheet-style grid in the
+Legs is a table plugin for Craft CMS 6. (Legs 5 is the Craft 5 line.) Authors edit tables in a spreadsheet-style grid in the
 control panel; visitors get a real, accessible `<table>` that sorts, searches and pages without
 you writing a line of table markup or wiring up DataTables.
 
@@ -13,20 +13,22 @@ WordPress cannot do, like building a table from an element query.
 
 ## Requirements
 
-- Craft CMS 5.3 or later
-- PHP 8.2 or later
+- Craft CMS 6.0.0-beta.1 or later
+- PHP 8.5 or later
+
+No `craftcms/yii2-adapter` needed: Legs 6 is a native Craft 6 (Laravel) plugin. Coming from Legs 5?
+Read [UPGRADING.md](UPGRADING.md).
 
 Optional:
 
-- [craftcms/ckeditor](https://github.com/craftcms/ckeditor) 5.0+ — adds a toolbar button
-- [craftcms/redactor](https://github.com/craftcms/redactor) — adds a toolbar button
+- [craftcms/ckeditor](https://github.com/craftcms/ckeditor) 6 — adds a toolbar button
 - `phpoffice/phpspreadsheet` — XLSX import and export (Pro)
 
 ## Installation
 
 ```sh
-composer require justinholtweb/craft-legs
-php craft plugin/install legs
+composer require justinholtweb/craft-legs:^6.0@beta
+php artisan craft:plugin:install legs
 ```
 
 ---
@@ -41,10 +43,10 @@ A table you build in **Legs → Tables** gets a handle. Everything below refers 
 {legs:price-list:render}
 ```
 
-This works in CKEditor, in Redactor, and in any other field built on `craftcms/html-field` —
+This works in CKEditor and in any other field built on `craftcms/html-field` —
 including plain HTML fields — because Craft parses reference tags over every rich-text value
-itself. There is no template change, no output filter, and nothing to configure. If both editor
-plugins are installed, each gets a toolbar button that writes the tag for you.
+itself. There is no template change, no output filter, and nothing to configure. With CKEditor
+installed, a toolbar button writes the tag for you.
 
 A tag can also carry options for that one appearance:
 
@@ -83,6 +85,16 @@ came from.
 
 ---
 
+### In Blade
+
+Craft 6 renders `.blade.php` templates too, with the same API:
+
+```blade
+@legs('price-list')
+@legs($entry->specs, ['compact' => true])
+{{ $legs->embedCode('price-list') }}
+```
+
 ## The field
 
 A Legs field holds one of two things, chosen in the field's settings:
@@ -114,7 +126,7 @@ Inline and single-reference fields both give templates something with `.render()
 - **Paste a spreadsheet into any cell** and the grid fills out from there, growing as needed —
   Excel, Numbers, Google Sheets, or any tab- or comma-delimited text.
 - Insert and delete rows and columns, mark header and footer rows, transpose, undo and redo.
-- Cells accept HTML — a link, a `<strong>`, an image — purified on save and again on render. Turn
+- Cells accept HTML — a link, a `<strong>`, an image — sanitized whenever they are shown, in the editor too. Turn
   that off in the settings if you would rather cells were plain text.
 
 ## Tables on a multi-site install
@@ -211,7 +223,7 @@ resave of 400 entries costs one rebuild rather than four hundred. You can also r
 schedule instead:
 
 ```sh
-php craft legs/tables/refresh
+php artisan legs:tables:refresh
 ```
 
 ## Formulas (Pro)
@@ -326,7 +338,7 @@ including ones created later*, and one checkbox per table.
 - `grid` is the renderer's own layout as data, so a front end that draws the table itself gets
   what the Twig template gets: header, body and footer rows; rows and columns the author hid left
   out (a metadata column stays, with `metadata: true` — never show those cells); merges applied as
-  `colspan`/`rowspan` (and listed in `merges`, in stored-grid coordinates); cell HTML purified or
+  `colspan`/`rowspan` (and listed in `merges`, in stored-grid coordinates); cell HTML sanitized or
   escaped by the same rule as on the page; formulas already evaluated; a `sortValue` per cell.
   Raw cell source is never exposed.
 - `options` are the presentation options in force on your edition — Lite reports search,
@@ -341,27 +353,76 @@ including ones created later*, and one checkbox per table.
   was not given.
 - Only live tables are returned: a disabled table, or one in the trash, is never served, whatever
   the schema's other grants. A query-backed table's criteria never leave the server.
+- **Mutations** can set a Legs field. In inline mode it takes a `LegsInlineTableInput` — the field's
+  own stored shape, `{ data: { cells, headerRows, footerRows, columns, rows, merges }, options,
+  caption }` — and replaces the whole value; options you leave out take the field's defaults. In
+  reference mode it takes a list of table IDs, and IDs that aren't tables are dropped.
+
+```graphql
+mutation {
+  save_products_default_Entry(id: 12, specs: {
+    data: { cells: [["Size", "Chest"], ["S", "36"], ["M", "40"]], headerRows: 1 }
+    options: { compact: true }
+  }) { id }
+}
+```
+
+---
+
+## AI agents (MCP)
+
+Legs adds tools to Craft's MCP server, so an agent connected to your site (`php artisan
+craft:mcp:serve --user=…` for a desktop client, or Craft's HTTP MCP endpoint) can work with the
+table library the way an author does in the control panel. The tools, their names and their
+schemas are the same as Legs 5.3's.
+
+| Tool | Does | Needs |
+|---|---|---|
+| `legs_tables_list` | Lists the library: handle, name, size, how it was built, embed code. Search, filter by source, page. | View tables |
+| `legs_table_get` | One table: its cells as stored, header/footer counts, column and row options, merges, presentation options, and how to use it (`embedCode`, `richText`, `twig`). | View tables |
+| `legs_table_export` | CSV, the JSON round-trip document, the rendered HTML, or `grid` — what the renderer shows, formulas evaluated. | View tables |
+| `legs_table_create` | A new table from `cells` (rows of strings), or from an element `query` (Pro). | Create and edit tables |
+| `legs_table_update` | Changes only what it's given. `cells` replaces the grid; `options` are merged in. | Create and edit tables |
+| `legs_table_import` | Replaces a grid from CSV, TSV, the JSON export, or HTML with a `<table>`. | Create and edit tables |
+| `legs_table_duplicate` | Copies a table under a new handle. | Create and edit tables |
+| `legs_table_refresh` | Rebuilds a query-built table now (Pro). | Create and edit tables |
+| `legs_table_delete` | Moves a table to the trash and frees its handle. | Delete tables |
+
+Every tool checks the user's Legs permissions, and the rules are the control panel's: Lite's
+three-table limit, Pro options switched off on Lite, handle validation, and the query-table trust
+policy — a non-admin's query is limited to content element types, with no template columns and no
+`status` criterion. On a multi-site install the user also needs permission to edit the site they
+name. Tables are found by handle or ID.
+
+Every client is told, on connect, how a table gets into rich text: insert the table's `richText`
+markup — `<div class="legs-embed" data-legs-handle="…">{legs:…:render}</div>`, which is what the
+editor button inserts — into a CKEditor or plain HTML field.
+
+**Legs fields** take part in Craft's own `elements_*` and `drafts_*` tools. `elements_field_schema`
+describes a Legs field in inline mode as the grid document above, and in reference mode as a list of
+table IDs; `elements_create` and `elements_update` set them, and `elements_get` reads them back —
+inline values in the shape they were written, referenced tables as elements, filtered by what the
+agent's user may see.
 
 ---
 
 ## Rich-text editors
 
-Both integrations are *editing affordances only*. Rendering is Craft's own reference-tag parsing,
-so an embed keeps working if the editor plugin is removed, or the content is moved from a Redactor
-field to a CKEditor one, or an author types the tag by hand.
+The integration is an *editing affordance only*. Rendering is Craft's own reference-tag parsing,
+so an embed keeps working if CKEditor is removed or an author types the tag by hand.
 
-**CKEditor**: open the field's settings and drag the **Table** button (the one with the grid icon)
-into the toolbar. Requires `craftcms/ckeditor` 5.0 or later; older, DLL-based versions of that
-plugin are left alone rather than half-supported.
-
-**Redactor**: the button is added automatically to every Redactor config that does not already
-list a `plugins` array of its own.
-
-Both insert the same block:
+**CKEditor 6**: open the field's settings and drag the **Table** button into the toolbar. It
+inserts:
 
 ```html
 <div class="legs-embed" data-legs-handle="price-list">{legs:price-list:render}</div>
 ```
+
+Legs tells CKEditor's HTML sanitizer to keep the `data-legs-*` attributes on that `div`, so the
+editor recognises the embed again when the entry is reopened.
+
+Redactor has no Craft 6 version, so Legs 6 drops its Redactor button. Embeds written in Redactor
+are plain ref tags and keep rendering after Craft's Redactor-to-CKEditor conversion.
 
 ---
 
@@ -371,7 +432,7 @@ Both insert the same block:
 |---|---|---|
 | Library tables | 3 | unlimited |
 | Grid editor, CSV/JSON/HTML import and export | ✓ | ✓ |
-| Rich-text embedding (CKEditor, Redactor) | ✓ | ✓ |
+| Rich-text embedding (CKEditor) | ✓ | ✓ |
 | Field type, both modes, multi-select references | ✓ | ✓ |
 | Per-site (translated) tables | ✓ | ✓ |
 | Per-embed option overrides | ✓ | ✓ |
@@ -380,7 +441,8 @@ Both insert the same block:
 | Merged cells | — | ✓ |
 | Formulas | — | ✓ |
 | Element-query tables and scheduled refresh | — | ✓ |
-| GraphQL (queries, the field, schema permissions) | ✓ | ✓ |
+| GraphQL (queries, the field, mutations, schema permissions) | ✓ | ✓ |
+| MCP tools for AI agents | ✓ | ✓ |
 | XLSX import and export | — | ✓ |
 
 A lapsed Pro licence **downgrades** rather than breaks: stored options are left untouched, the
@@ -391,14 +453,19 @@ is renewed.
 
 ## Settings
 
-Configurable in **Settings → Legs**, or in `config/legs.php`:
+Configurable in **Settings → Legs**, or in `config/craft/legs.php`. The **Control Panel** group renames
+Legs in the sidebar and changes its icon — pick one of Craft's icons, or paste an SVG. An override
+set in Craft's own **Settings → Control Panel Navigation** still takes precedence.
 
 ```php
 return [
+    'navLabel' => null,             // the sidebar label; null for “Legs”
+    'navIcon' => null,              // a Craft icon name for the sidebar, e.g. 'table'
+    'navIconSvg' => null,           // or one <svg> element, sanitized when drawn; wins over navIcon
     'registerCss' => true,          // Legs' stylesheet, when a table renders
     'registerJs' => true,           // the runtime, when a table needs one
-    'allowHtmlInCells' => true,     // purified on save and on render
-    'purifierConfig' => null,       // a file in config/htmlpurifier/, without the extension
+    'allowHtmlInCells' => true,     // sanitized whenever a cell is shown
+    'htmlSanitizer' => null,        // one of Craft's HTML sanitizers by name; null for the default
     'defaultOptions' => [],         // render options handed to every new table
     'exportPath' => 'legs/export',  // front-end download route; blank registers none
     'refreshOnElementSave' => true, // rebuild query tables when a matching element is saved
@@ -409,12 +476,14 @@ return [
 ## Console commands
 
 ```sh
-php craft legs/tables                       # list every table
-php craft legs/tables/refresh               # rebuild all query-backed tables
-php craft legs/tables/refresh --handle=team # rebuild one
-php craft legs/tables/export price-list --format=json
-php craft legs/tables/import price-list ./prices.csv
+php artisan legs:tables:list                       # list every table
+php artisan legs:tables:refresh                    # rebuild all query-backed tables
+php artisan legs:tables:refresh --handle=team      # rebuild one
+php artisan legs:tables:export price-list --format=json
+php artisan legs:tables:import price-list ./prices.csv
 ```
+
+Legs 5's names (`legs/tables/refresh`, …) still work as aliases.
 
 ## Permissions
 

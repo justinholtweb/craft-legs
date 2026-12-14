@@ -1,5 +1,60 @@
 # Release Notes for Legs
 
+## 6.0.0-beta.1 - 2026-12-14
+
+Legs for Craft CMS 6: a native Craft 6 (Laravel) port, with no `craftcms/yii2-adapter`. Upgrading
+from Legs 5? Read the [upgrade guide](https://github.com/justinholtweb/craft-legs/blob/6.0.0/UPGRADING.md).
+
+### Added
+
+- Everything in Legs 5.3.0 — the MCP tools, the sidebar label and icon, Legs fields in GraphQL
+  mutations — on Craft 6. Legs fields describe themselves to Craft's `elements_*` and `drafts_*`
+  MCP tools directly, and an agent reading a reference field gets the tables it may see.
+- Blade: `@legs('handle')`, and the `legs` global as `$legs`.
+- The grid editor is a Craft 6 control panel control: the table screen and Legs fields in the entry
+  editor use the same one.
+
+### Changed
+
+- Requires Craft CMS 6 and PHP 8.5.
+- Cells are cleaned by Craft's HTML sanitizers (`htmlSanitizer` setting) in place of HTML Purifier.
+- The table screen is a Craft 6 screen: options in the sidebar, Download, Replace from a file,
+  Refresh, Duplicate and Delete in the Save menu, and a site menu in the breadcrumbs.
+- Console commands are `php artisan legs:tables:list|refresh|export|import`; Legs 5's names are
+  aliases.
+- A non-admin's template column in a query table always runs inside Craft's Twig sandbox.
+
+### Removed
+
+- The Redactor button (Redactor has no Craft 6 version). Existing embeds keep rendering.
+
+## 5.3.0 - 2026-12-14
+### Added
+
+- **Tools for AI agents on Craft's MCP server** (Craft 5.12.1+). `legs_tables_list`,
+  `legs_table_get`, `legs_table_export`, `legs_table_create`, `legs_table_update`,
+  `legs_table_import`, `legs_table_duplicate`, `legs_table_refresh` and `legs_table_delete` let an
+  agent read and maintain the table library under the same permissions, edition limits and
+  query-table policy as the control panel. Every client is told on connect how to embed a table in
+  rich text. On older Craft 5 releases nothing changes. See [AI agents (MCP)](README.md#ai-agents-mcp).
+- **Legs fields in GraphQL mutations, and in Craft's own `elements_*` MCP tools.** An inline field
+  takes its stored shape (`LegsInlineTableInput`: `data`, `options`, `caption`); a reference field
+  takes table IDs.
+- **Sidebar label and icon.** Settings → Legs → Control Panel renames Legs in the sidebar and
+  changes its icon: one of Craft's icons, or a pasted SVG, sanitized every time it's drawn.
+
+### Security
+
+- **The grid editor no longer runs markup from a cell.** It shows cells as HTML, and a cell holding
+  something like `<img onerror=…>` — typed by another author, imported, or pulled in by a query
+  table from content anybody could write — ran script in the browser of whoever opened the table
+  or the entry. Cells now reach the editor through the same purifier the front end uses.
+
+### Fixed
+
+- Duplicating a table failed validation ("could not be duplicated because it doesn't validate").
+  The copy now gets a free handle from its new title.
+
 ## 5.2.1 - 2026-10-13
 ### Fixed
 
